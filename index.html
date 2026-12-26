@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Exam countdown and chapter tracker for Class 12 students. Free, offline, no login.">
+<title>Exam Tracker</title>
+<style>
+:root {
+  --bg: #000; --card: #141417; --line: #26262b; --text: #f4f4f5;
+  --muted: #a0a0a8; --accent: #e07a4f; --on-accent: #1a0d07;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #f6f6f4; --card: #fff; --line: #dcdcd8; --text: #18181b;
+  --muted: #5d5d66; --accent: #b84e22; --on-accent: #fff;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.45 Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 640px; margin: 0 auto; padding: 20px 16px 96px; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { font-size: 24px; margin: 0; }
+h2 { font-size: 18px; margin: 32px 0 12px; }
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  min-height: 44px; padding: 0 16px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card);
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.remove { border: 0; background: none; color: var(--muted); padding: 0; min-width: 44px; font-size: 20px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="text"], input[type="date"], textarea {
+  width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--bg);
+}
+textarea { min-height: 88px; resize: vertical; }
+form { display: grid; gap: 8px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+.muted { color: var(--muted); font-size: 14px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.days { font-size: 32px; font-weight: 700; line-height: 1; min-width: 64px; text-align: center; color: var(--accent); }
+.days small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 4px; }
+.bar { height: 8px; border-radius: 8px; background: var(--line); overflow: hidden; margin-top: 10px; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+details.card { padding: 0; }
+summary { padding: 16px; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+.inside { padding: 0 16px 16px; }
+.chapter { border-top: 1px solid var(--line); }
+.chapter label { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 48px; cursor: pointer; overflow-wrap: anywhere; }
+.chapter input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+.chapter input:checked + span { color: var(--muted); text-decoration: line-through; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#toast {
+  position: fixed; left: 16px; right: 16px; bottom: 16px; max-width: 608px; margin: 0 auto;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 8px 8px 8px 16px; min-height: 60px; border-radius: 14px;
+  background: var(--card); border: 1px solid var(--accent);
+}
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Exam Tracker</h1>
+    <button id="theme" type="button">Light</button>
+  </header>
+
+  <h2>Countdown</h2>
+  <div id="exams"></div>
+  <form id="examForm" class="card">
+    <label for="examName">Exam name</label>
+    <input id="examName" type="text" maxlength="60" placeholder="e.g. Physics board exam" required>
+    <label for="examDate">Exam date</label>
+    <input id="examDate" type="date" required>
+    <button class="primary">Add exam</button>
+  </form>
+
+  <h2>Progress</h2>
+  <div id="overall" class="card"></div>
+
+  <h2>Subjects</h2>
+  <div id="subjects"></div>
+  <form id="subjectForm" class="card">
+    <label for="subjectName">New subject</label>
+    <input id="subjectName" type="text" maxlength="60" placeholder="e.g. English" required>
+    <button class="primary">Add subject</button>
+  </form>
+
+  <h2>Backup</h2>
+  <div class="card">
+    <div class="muted">Your data stays on this device. Save a backup before you clear browser data or change phones.</div>
+    <div class="actions">
+      <button id="exportBtn" type="button">Save backup</button>
+      <button id="importBtn" type="button">Restore backup</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </div>
+  </div>
+</main>
+
+<div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
+
+<script>
+"use strict";
+
+/* ---------- Starter chapters (NCERT Class 12). Edit these to suit you. ---------- */
+const STARTER = {
+  Physics: ["Electric Charges and Fields", "Electrostatic Potential and Capacitance", "Current Electricity",
+    "Moving Charges and Magnetism", "Magnetism and Matter", "Electromagnetic Induction", "Alternating Current",
+    "Electromagnetic Waves", "Ray Optics and Optical Instruments", "Wave Optics",
+    "Dual Nature of Radiation and Matter", "Atoms", "Nuclei", "Semiconductor Electronics"],
+  Chemistry: ["Solutions", "Electrochemistry", "Chemical Kinetics", "The d- and f-Block Elements",
+    "Coordination Compounds", "Haloalkanes and Haloarenes", "Alcohols, Phenols and Ethers",
+    "Aldehydes, Ketones and Carboxylic Acids", "Amines", "Biomolecules"],
+  Maths: ["Relations and Functions", "Inverse Trigonometric Functions", "Matrices", "Determinants",
+    "Continuity and Differentiability", "Application of Derivatives", "Integrals", "Application of Integrals",
+    "Differential Equations", "Vector Algebra", "Three Dimensional Geometry", "Linear Programming", "Probability"],
+  Biology: ["Sexual Reproduction in Flowering Plants", "Human Reproduction", "Reproductive Health",
+    "Principles of Inheritance and Variation", "Molecular Basis of Inheritance", "Evolution",
+    "Human Health and Disease", "Microbes in Human Welfare", "Biotechnology: Principles and Processes",
+    "Biotechnology and its Applications", "Organisms and Populations", "Ecosystem", "Biodiversity and Conservation"]
+};
+
+const KEY = "exam-tracker-v1";
+const $ = id => document.getElementById(id);
+const openSubjects = new Set();
+let nextId = 1;
+let toastTimer;
+
+/* ---------- Data ---------- */
+function starterState() {
+  return {
+    theme: "dark",
+    exams: [],
+    subjects: Object.entries(STARTER).map(([name, list]) => ({
+      name, chapters: list.map(title => ({ title, done: false }))
+    }))
+  };
+}
+
+// Rebuilds the data from scratch, so a damaged or edited backup cannot break the app.
+function clean(data) {
+  if (!data || !Array.isArray(data.exams) || !Array.isArray(data.subjects)) return null;
+  const text = value => String(value == null ? "" : value).slice(0, 120);
+  return {
+    theme: data.theme === "light" ? "light" : "dark",
+    exams: data.exams.filter(e => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date))
+      .map(e => ({ name: text(e.name), date: e.date })),
+    subjects: data.subjects.filter(Boolean).map(s => ({
+      id: nextId++,
+      name: text(s.name),
+      chapters: (Array.isArray(s.chapters) ? s.chapters : []).filter(Boolean)
+        .map(c => ({ title: text(c.title), done: c.done === true }))
+    }))
+  };
+}
+
+function load() {
+  try {
+    const saved = clean(JSON.parse(localStorage.getItem(KEY)));
+    if (saved) return saved;
+  } catch (err) { /* nothing saved yet, or storage is blocked */ }
+  return clean(starterState());
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (err) { toast("Could not save. Check your browser storage."); }
+}
+
+let state = load();
+
+/* ---------- Helpers ---------- */
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props || {});
+  node.append(...children);
+  return node;
+}
+
+function daysLeft(date) {
+  const [y, m, d] = date.split("-").map(Number);
+  const now = new Date();
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+}
+
+function countDone(chapters) {
+  const done = chapters.filter(c => c.done).length;
+  return { done, total: chapters.length, pct: chapters.length ? Math.round(done / chapters.length * 100) : 0 };
+}
+
+function bar(pct) {
+  const fill = el("i");
+  fill.style.width = pct + "%";
+  return el("div", { className: "bar" }, fill);
+}
+
+function removeButton(label, action) {
+  const button = el("button", { type: "button", className: "remove", textContent: "×", onclick: action });
+  button.setAttribute("aria-label", label);
+  return button;
+}
+
+function toast(message, undo) {
+  const box = $("toast");
+  box.querySelector("span").textContent = message;
+  const button = box.querySelector("button");
+  button.hidden = !undo;
+  button.onclick = () => { undo(); box.hidden = true; };
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.hidden = true; }, 6000);
+}
+
+function update() { save(); render(); }
+
+function removeFrom(list, item, name) {
+  const index = list.indexOf(item);
+  list.splice(index, 1);
+  update();
+  toast("Removed " + name, () => { list.splice(index, 0, item); update(); });
+}
+
+/* ---------- Screen ---------- */
+function renderExams() {
+  const sorted = [...state.exams].sort((a, b) => {
+    const pastA = daysLeft(a.date) < 0, pastB = daysLeft(b.date) < 0;
+    return pastA - pastB || a.date.localeCompare(b.date);
+  });
+  $("exams").replaceChildren(...sorted.map(exam => {
+    const left = daysLeft(exam.date);
+    const [y, m, d] = exam.date.split("-").map(Number);
+    const date = new Date(y, m - 1, d).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    const big = el("div", { className: "days" }, left < 0 ? "✓" : String(left),
+      el("small", {}, left < 0 ? "over" : left === 0 ? "today" : left === 1 ? "day left" : "days left"));
+    return el("div", { className: "card row" }, big,
+      el("div", { className: "grow" }, exam.name, el("div", { className: "muted" }, date)),
+      removeButton("Remove " + exam.name, () => removeFrom(state.exams, exam, exam.name)));
+  }));
+  if (!sorted.length) $("exams").append(el("p", { className: "muted" }, "No exams yet. Add your first one below."));
+}
+
+function renderOverall() {
+  const all = countDone(state.subjects.flatMap(s => s.chapters));
+  $("overall").replaceChildren(
+    el("strong", {}, all.pct + "% done"),
+    el("div", { className: "muted" }, all.done + " of " + all.total + " chapters"),
+    bar(all.pct));
+}
+
+function renderSubjects() {
+  $("subjects").replaceChildren(...state.subjects.map(subject => {
+    const count = countDone(subject.chapters);
+    const box = el("details", { className: "card", open: openSubjects.has(subject.id) });
+    box.ontoggle = () => box.open ? openSubjects.add(subject.id) : openSubjects.delete(subject.id);
+
+    const rows = subject.chapters.map(chapter => {
+      const tick = el("input", { type: "checkbox", checked: chapter.done });
+      tick.onchange = () => {
+        chapter.done = tick.checked;
+        save();
+        renderOverall();
+        const now = countDone(subject.chapters);
+        summaryText.textContent = now.done + "/" + now.total;
+        summaryBar.firstChild.style.width = now.pct + "%";
+      };
+      return el("div", { className: "chapter row" },
+        el("label", {}, tick, el("span", {}, chapter.title)),
+        removeButton("Remove " + chapter.title, () => removeFrom(subject.chapters, chapter, chapter.title)));
+    });
+
+    const input = el("textarea", { placeholder: "One chapter per line" });
+    input.setAttribute("aria-label", "New chapters for " + subject.name);
+    const form = el("form", {}, input, el("button", { className: "primary", textContent: "Add chapters" }));
+    form.onsubmit = event => {
+      event.preventDefault();
+      const titles = input.value.split("\n").map(t => t.trim().slice(0, 120)).filter(Boolean);
+      if (!titles.length) return;
+      subject.chapters.push(...titles.map(title => ({ title, done: false })));
+      update();
+    };
+
+    const summaryText = el("span", { className: "muted" }, count.done + "/" + count.total);
+    const summaryBar = bar(count.pct);
+    box.append(
+      el("summary", {}, el("div", { className: "row" }, el("strong", { className: "grow" }, subject.name), summaryText), summaryBar),
+      el("div", { className: "inside" }, ...rows, form,
+        el("div", { className: "actions" }, el("button", {
+          type: "button", textContent: "Remove subject",
+          onclick: () => removeFrom(state.subjects, subject, subject.name)
+        }))));
+    return box;
+  }));
+}
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  document.querySelector('meta[name="theme-color"]').content = state.theme === "light" ? "#f6f6f4" : "#000000";
+  $("theme").textContent = state.theme === "light" ? "Dark" : "Light";
+  renderExams();
+  renderOverall();
+  renderSubjects();
+}
+
+/* ---------- Buttons and forms ---------- */
+$("theme").onclick = () => { state.theme = state.theme === "light" ? "dark" : "light"; update(); };
+
+$("examForm").onsubmit = event => {
+  event.preventDefault();
+  const name = $("examName").value.trim();
+  if (!name) return;
+  state.exams.push({ name, date: $("examDate").value });
+  event.target.reset();
+  update();
+};
+
+$("subjectForm").onsubmit = event => {
+  event.preventDefault();
+  const name = $("subjectName").value.trim();
+  if (!name) return;
+  const subject = { id: nextId++, name, chapters: [] };
+  state.subjects.push(subject);
+  openSubjects.add(subject.id);
+  event.target.reset();
+  update();
+};
+
+$("exportBtn").onclick = () => {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
+  el("a", { href: url, download: "exam-tracker-backup.json" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+$("importBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  let restored = null;
+  try { restored = clean(JSON.parse(await file.text())); } catch (err) { /* not a valid backup */ }
+  if (!restored) { toast("That file is not an Exam Tracker backup."); return; }
+  const previous = state;
+  state = restored;
+  update();
+  toast("Backup restored", () => { state = previous; update(); });
+};
+
+// Refresh the day counts when the app is reopened on a new day.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) renderExams(); });
+
+// Makes the website work offline after the first visit.
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+render();
+</script>
+</body>
+</html>
