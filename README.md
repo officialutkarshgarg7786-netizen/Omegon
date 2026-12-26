@@ -14,7 +14,7 @@ An exam countdown and chapter tracker for Class 12 students. It runs in any phon
 
 ## How to use it
 
-1. Open the live link: `https://YOUR-USERNAME.github.io/exam-tracker/`
+1. Open the live link: `https://https://github.com/officialutkarshgarg7786-netizen.github.io/exam-tracker/`
 2. Add your exam dates.
 3. Remove the subjects you don't study.
 4. Tap a subject and tick off chapters as you finish them.
